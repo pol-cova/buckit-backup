@@ -1,0 +1,5 @@
+/dist/
+/buckit
+/buckit.exe
+*.env
+secrets.yaml
