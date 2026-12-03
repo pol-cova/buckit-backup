@@ -1,0 +1,7 @@
+.git
+.github
+dist
+buckit
+buckit.exe
+*.env
+secrets.yaml
