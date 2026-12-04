@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"cloud.google.com/go/storage"
+	"github.com/skip2/go-qrcode"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/drive/v3"
@@ -103,7 +104,12 @@ type driveTarget struct {
 
 var driveID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
+const driveFolderType = "application/vnd.google-apps.folder"
+
 func driveConfig(s Settings) *oauth2.Config {
+	if s.DriveID == "" && s.DriveSecret == "" {
+		s.DriveID, s.DriveSecret = googleClientID, googleClientSecret
+	}
 	return &oauth2.Config{
 		ClientID: s.DriveID, ClientSecret: s.DriveSecret, Endpoint: google.Endpoint,
 		Scopes: []string{drive.DriveFileScope},
@@ -111,15 +117,22 @@ func driveConfig(s Settings) *oauth2.Config {
 }
 
 func deviceLogin(ctx context.Context, s *Settings, out io.Writer) error {
-	if s.DriveID == "" || s.DriveSecret == "" {
-		return errors.New("Google Drive needs an OAuth client ID and secret for TVs and Limited Input devices")
-	}
 	cfg := driveConfig(*s)
+	if cfg.ClientID == "" || cfg.ClientSecret == "" {
+		return errors.New("this build has no complete Google sign-in credentials; use a configured Buckit release or set BUCKIT_GOOGLE_CLIENT_ID and BUCKIT_GOOGLE_CLIENT_SECRET")
+	}
+	return authorizeDrive(ctx, s, out, cfg)
+}
+
+func authorizeDrive(ctx context.Context, s *Settings, out io.Writer, cfg *oauth2.Config) error {
 	device, err := cfg.DeviceAuth(ctx)
 	if err != nil {
 		return errors.New("Google rejected the Drive device authorization request; check the client type and scope")
 	}
 	fmt.Fprintf(out, "Open %s and enter %s to link Google Drive.\n", device.VerificationURI, device.UserCode)
+	if qr, err := qrcode.New(device.VerificationURI, qrcode.Medium); err == nil {
+		fmt.Fprint(out, qr.ToSmallString(false))
+	}
 	token, err := cfg.DeviceAccessToken(ctx, device)
 	if err != nil {
 		return errors.New("Google Drive was not authorized before the device code expired")
@@ -132,29 +145,46 @@ func deviceLogin(ctx context.Context, s *Settings, out io.Writer) error {
 }
 
 func newDrive(ctx context.Context, folder string, s Settings) (Target, error) {
-	if s.DriveID == "" || s.DriveSecret == "" || s.DriveRefresh == "" {
+	cfg := driveConfig(s)
+	if cfg.ClientID == "" || cfg.ClientSecret == "" || s.DriveRefresh == "" {
 		return nil, errors.New("run buckit init to link Google Drive with device OAuth")
 	}
 	if folder != "" && !driveID.MatchString(folder) {
 		return nil, errors.New("gdrive:// expects a folder ID, not a Drive URL")
 	}
-	source := driveConfig(s).TokenSource(ctx, &oauth2.Token{RefreshToken: s.DriveRefresh})
-	api, err := drive.NewService(ctx, option.WithTokenSource(source))
+	source := cfg.TokenSource(ctx, &oauth2.Token{RefreshToken: s.DriveRefresh})
+	api, err := drive.NewService(ctx, option.WithHTTPClient(oauth2.NewClient(ctx, source)))
 	if err != nil {
 		return nil, err
 	}
-	t := &driveTarget{files: api.Files, folder: folder}
-	if folder == "" {
-		files, err := api.Files.List().
-			Q("'root' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder' and appProperties has { key='buckit' and value='root' }").
+	return openDriveFolder(ctx, api.Files, folder)
+}
+
+func openDriveFolder(ctx context.Context, files *drive.FilesService, folder string) (Target, error) {
+	t := &driveTarget{files: files, folder: folder}
+	if folder != "" {
+		info, err := files.Get(folder).SupportsAllDrives(true).Fields("mimeType,trashed,capabilities(canAddChildren)").Context(ctx).Do()
+		if err != nil {
+			var apiErr *googleapi.Error
+			if errors.As(err, &apiErr) && (apiErr.Code == 403 || apiErr.Code == 404) {
+				return nil, errors.New("Buckit cannot access that Drive folder; choose it in the picker with the same Google account used for Buckit")
+			}
+			return nil, err
+		}
+		if info.MimeType != driveFolderType || info.Trashed || info.Capabilities == nil || !info.Capabilities.CanAddChildren {
+			return nil, errors.New("choose a Drive folder where you can add files")
+		}
+	} else {
+		page, err := files.List().
+			Q("'root' in parents and trashed = false and mimeType = '" + driveFolderType + "' and appProperties has { key='buckit' and value='root' }").
 			PageSize(2).Fields("files(id)").Context(ctx).Do()
 		if err != nil {
 			return nil, err
 		}
-		switch len(files.Files) {
+		switch len(page.Files) {
 		case 0:
-			dir, err := api.Files.Create(&drive.File{
-				Name: "Buckit", MimeType: "application/vnd.google-apps.folder",
+			dir, err := files.Create(&drive.File{
+				Name: "Buckit Backups", MimeType: driveFolderType,
 				AppProperties: map[string]string{"buckit": "root"},
 			}).Fields("id").Context(ctx).Do()
 			if err != nil {
@@ -162,7 +192,7 @@ func newDrive(ctx context.Context, folder string, s Settings) (Target, error) {
 			}
 			t.folder = dir.Id
 		case 1:
-			t.folder = files.Files[0].Id
+			t.folder = page.Files[0].Id
 		default:
 			return nil, errors.New("multiple Buckit folders found; select one with gdrive://folderID")
 		}

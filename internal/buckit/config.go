@@ -54,7 +54,9 @@ type Settings struct {
 }
 
 type Overrides struct {
-	config, db, from, to, job string
+	config, db, from, to, job          string
+	googleClientID, googleClientSecret string
+	initDefaults                       bool
 }
 
 var jobPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -86,6 +88,12 @@ func load(o Overrides) (Settings, error) {
 		return Settings{}, err
 	}
 	s := Settings{Config: Config{Job: "default", Compression: "zstd"}, path: path}
+	if o.initDefaults {
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			s.Schedule = "0 3 * * *"
+			s.Retention = Policy{Daily: 7, Weekly: 4, Monthly: 6}
+		}
+	}
 	if err := readYAML(path, &s.Config); err != nil {
 		return s, err
 	}
@@ -107,6 +115,7 @@ func load(o Overrides) (Settings, error) {
 		{"BUCKIT_DB_PASSWORD", &s.DBPassword}, {"BUCKIT_MONGO_URI", &s.MongoURI},
 		{"BUCKIT_AGE_PASSPHRASE", &s.Passphrase}, {"BUCKIT_DRIVE_CLIENT_ID", &s.DriveID},
 		{"BUCKIT_DRIVE_CLIENT_SECRET", &s.DriveSecret}, {"BUCKIT_DRIVE_REFRESH_TOKEN", &s.DriveRefresh},
+		{"BUCKIT_GOOGLE_CLIENT_ID", &s.DriveID}, {"BUCKIT_GOOGLE_CLIENT_SECRET", &s.DriveSecret},
 		{"BUCKIT_S3_ACCESS_KEY", &s.S3Key}, {"BUCKIT_S3_SECRET_KEY", &s.S3Secret}, {"BUCKIT_S3_SESSION_TOKEN", &s.S3Session},
 		{"BUCKIT_GCS_KEY", &s.GCSFile}, {"BUCKIT_SSH_KEY", &s.SSHKey},
 		{"BUCKIT_SSH_KNOWN_HOSTS", &s.KnownHosts}, {"BUCKIT_FAILURE_WEBHOOK", &s.Webhook},
@@ -142,6 +151,12 @@ func load(o Overrides) (Settings, error) {
 	}
 	if o.to != "" {
 		s.To = o.to
+	}
+	if o.googleClientID != "" {
+		s.DriveID = o.googleClientID
+	}
+	if o.googleClientSecret != "" {
+		s.DriveSecret = o.googleClientSecret
 	}
 	if s.DB == "" {
 		if scheme, _, ok := strings.Cut(s.From, ":"); ok {

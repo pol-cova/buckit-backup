@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -26,6 +27,8 @@ func Command(version string) *cobra.Command {
 	flags.StringVar(&o.db, "db", "", "database engine")
 	flags.StringVar(&o.from, "from", "", "database URL or SQLite path (keep passwords out of command arguments)")
 	flags.StringVar(&o.to, "target", "", "backup storage URL")
+	flags.StringVar(&o.googleClientID, "google-client-id", "", "override the built-in Google device client ID")
+	flags.StringVar(&o.googleClientSecret, "google-client-secret", "", "override the Google device client secret (prefer BUCKIT_GOOGLE_CLIENT_SECRET)")
 
 	withTarget := func(action func(*cobra.Command, []string, Settings, Target) error) func(*cobra.Command, []string) error {
 		return func(cmd *cobra.Command, args []string) error {
@@ -228,7 +231,9 @@ func initCommand(o *Overrides, version string) *cobra.Command {
 	flags.IntVar(&policy.Monthly, "monthly", 0, "keep one backup per month for N months with backups")
 	flags.IntVar(&policy.MaxAgeDays, "max-age-days", 0, "age limit in days (never deletes the newest intact backup)")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		s, err := load(*o)
+		initOptions := *o
+		initOptions.initDefaults = !nonInteractive
+		s, err := load(initOptions)
 		if err != nil {
 			return err
 		}
@@ -308,6 +313,10 @@ func initCommand(o *Overrides, version string) *cobra.Command {
 		}
 		fmt.Fprintln(cmd.OutOrStdout(), "Saved configuration to", s.path)
 		if s.Schedule != "" && !noInstall && !noTrial {
+			if runtime.GOOS == "windows" && !nonInteractive && !flags.Changed("schedule") {
+				fmt.Fprintln(cmd.OutOrStdout(), "Schedule saved; use Windows Task Scheduler to run buckit backup.")
+				return nil
+			}
 			return scheduleInstall(cmd.Context(), s, "auto", cmd.OutOrStdout())
 		}
 		return nil
@@ -374,17 +383,35 @@ func runWizard(input io.Reader, output io.Writer, s *Settings) error {
 	default:
 		return errors.New("unknown database engine")
 	}
-	if err := ask("Storage URL (file://, gdrive://, gs://, s3://, r2://, b2://, wasabi://, spaces://, minio://, sftp://)", &s.To, false); err != nil {
+	if err := ask("Storage (Google Drive or a URL: file://, gdrive://, gs://, s3://, r2://, b2://, wasabi://, spaces://, minio://, sftp://)", &s.To, false); err != nil {
 		return err
+	}
+	if strings.EqualFold(s.To, "Google Drive") {
+		s.To = "gdrive://"
 	}
 	scheme, _, _ := strings.Cut(s.To, ":")
 	switch scheme {
 	case "gdrive":
-		if err := ask("Google OAuth limited-input client ID", &s.DriveID, false); err != nil {
-			return err
-		}
-		if err := ask("Google OAuth client secret", &s.DriveSecret, true); err != nil {
-			return err
+		if s.To == "gdrive://" {
+			choice := "1"
+			if err := ask("Drive folder: 1) New or existing Buckit Backups folder  2) Choose an existing folder", &choice, false); err != nil {
+				return err
+			}
+			switch choice {
+			case "1":
+			case "2":
+				fmt.Fprintf(output, "Open %s, sign in with the same Google account, and choose a folder.\n", googlePickerURL)
+				var folder string
+				if err := ask("Paste the folder ID from the picker", &folder, false); err != nil {
+					return err
+				}
+				if !driveID.MatchString(folder) {
+					return errors.New("paste the folder ID from the picker, not a public sharing link")
+				}
+				s.To += folder
+			default:
+				return errors.New("choose Drive folder option 1 or 2")
+			}
 		}
 	case "gs":
 		if err := ask("Service account JSON path (optional, defaults to Google ADC)", &s.GCSFile, false); err != nil {
@@ -413,8 +440,14 @@ func runWizard(input io.Reader, output io.Writer, s *Settings) error {
 			return err
 		}
 	}
-	if err := ask("Schedule, five cron fields (optional, e.g. 0 2 * * *)", &s.Schedule, false); err != nil {
+	if err := ask("Schedule, five cron fields (enter - for manual backups only)", &s.Schedule, false); err != nil {
 		return err
+	}
+	if s.Schedule == "-" {
+		s.Schedule = ""
+	}
+	if p := s.Retention; p.Daily != 0 || p.Weekly != 0 || p.Monthly != 0 {
+		fmt.Fprintf(output, "Retention: %d daily, %d weekly, %d monthly backup buckets.\n", p.Daily, p.Weekly, p.Monthly)
 	}
 	keep := fmt.Sprint(s.Retention.Last)
 	if err := ask("Keep the latest N backups (0 disables this rule)", &keep, false); err != nil {

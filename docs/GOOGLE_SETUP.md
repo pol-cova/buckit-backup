@@ -1,0 +1,16 @@
+# Maintainer setup for Google Drive
+
+## Google Cloud
+
+1. In a project you own, copy the numeric **project number** (not the project ID). In **APIs & Services → Library**, enable **Google Drive API** and **Google Picker API**.
+2. In **Google Auth Platform → Branding**, use **Buckit** as the app name and set a support email and developer contact. The homepage is `https://pol-cova.github.io/buckit-backup/` and the privacy policy is `https://pol-cova.github.io/buckit-backup/privacy/`. Complete Google's domain/brand verification if requested; if Google requires an owned domain you cannot verify on GitHub Pages, use an owned verified domain and update the homepage, picker origin, and browser key restriction.
+3. Under **Audience**, select **External**, then add test users while testing. Publish to **Production** before offering unattended backups: with `drive.file`, External apps in Testing issue refresh tokens that expire after seven days. Under **Data Access**, request only `https://www.googleapis.com/auth/drive.file`.
+4. Under **Clients**, create a **TVs and Limited Input devices** OAuth client. Record its client ID and client secret. In the **same Cloud project**, create a **Web application** client and add `https://pol-cova.github.io` under **Authorized JavaScript origins** (no path, no trailing slash). The popup token flow does not need a redirect URI or the web client's secret.
+5. Under **APIs & Services → Credentials**, create a browser API key. Set **Application restrictions → Websites** to `https://pol-cova.github.io/*` and **API restrictions** to **Google Picker API**. The browser key and OAuth client IDs are public application identifiers once shipped. Never use a key shared with a private service.
+
+## Buckit and Pages
+
+- The source defaults in `internal/buckit/google_defaults.go` and `docs/picker/config.js` are empty in this branch. To test only the CLI, set `BUCKIT_GOOGLE_CLIENT_ID` and `BUCKIT_GOOGLE_CLIENT_SECRET` to the device client pair. For a release build, provide the same pair with linker `-X github.com/pol-cova/buckit-backup/internal/buckit.googleClientID=…` and `-X github.com/pol-cova/buckit-backup/internal/buckit.googleClientSecret=…`. A distributed device-client secret cannot be treated as confidential; never substitute an actual confidential client credential.
+- For the static page, supply the **web client ID**, **restricted browser API key**, and **project number** as `clientId`, `apiKey`, and `projectNumber` in its deployed `picker/config.js`; do not include a client secret or access token. The CLI's device client and the picker's web client must be from the same Cloud project.
+- A repository admin must set **Settings → Pages → Build and deployment → Source → GitHub Actions**. The Pages workflow publishes `docs/` from `main` and does not read Actions variables. As checked in, it deploys the unconfigured picker; credential provisioning must be arranged before enabling the user flow.
+- In a real Google account, first test `buckit init` with the default folder. Then choose an existing writable folder through the picker using the same account as the device sign-in. Confirm `buckit verify latest` works, the objects landed in the picked folder, and an unrelated never-selected folder cannot be opened. Use `buckit init --reauthorize-drive` when changing the OAuth app or account.
