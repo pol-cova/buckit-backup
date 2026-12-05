@@ -30,14 +30,19 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           from pathlib import Path
 
+          key = os.environ["PICKER_API_KEY"]
+          if not key:
+              raise SystemExit(0)
           config = Path("docs/picker/config.js")
-          placeholder = 'apiKey: ""'
+          setting = r'^(  apiKey: )"(?:[^"\\]|\\.)*"(,)$'
           source = config.read_text()
-          if source.count(placeholder) != 1:
-              raise SystemExit("Expected a single Picker API key placeholder")
-          config.write_text(source.replace(placeholder, "apiKey: " + json.dumps(os.environ["PICKER_API_KEY"])))
+          updated, count = re.subn(setting, lambda match: match[1] + json.dumps(key) + match[2], source, flags=re.MULTILINE)
+          if count != 1:
+              raise SystemExit("Expected a single Picker API key setting")
+          config.write_text(updated)
           PY
       - uses: actions/upload-pages-artifact@v4
         with:
