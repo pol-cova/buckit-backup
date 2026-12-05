@@ -9,6 +9,7 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w -X main.version={{ .Tag }}
+      - -X github.com/pol-cova/buckit-backup/internal/buckit.googleClientSecret={{ envOrDefault "BUCKIT_GOOGLE_CLI_CLIENT_SECRET" "" }}
 
 archives:
   - formats: [binary]

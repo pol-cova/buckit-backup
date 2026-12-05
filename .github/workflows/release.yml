@@ -25,3 +25,4 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUCKIT_GOOGLE_CLI_CLIENT_SECRET: ${{ secrets.BUCKIT_GOOGLE_CLI_CLIENT_SECRET }}

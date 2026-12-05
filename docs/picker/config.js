@@ -1,5 +1,5 @@
 window.buckitPickerConfig = Object.freeze({
-  clientId: "",
+  clientId: "344330393379-rh1g634a19a739muj83h5v52gd08jh4p.apps.googleusercontent.com",
   apiKey: "",
-  projectNumber: "",
+  projectNumber: "344330393379",
 });

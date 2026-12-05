@@ -23,6 +23,22 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
+      - name: Configure the Picker browser key
+        env:
+          PICKER_API_KEY: ${{ secrets.BUCKIT_GOOGLE_PICKER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          config = Path("docs/picker/config.js")
+          placeholder = 'apiKey: ""'
+          source = config.read_text()
+          if source.count(placeholder) != 1:
+              raise SystemExit("Expected a single Picker API key placeholder")
+          config.write_text(source.replace(placeholder, "apiKey: " + json.dumps(os.environ["PICKER_API_KEY"])))
+          PY
       - uses: actions/upload-pages-artifact@v4
         with:
           path: docs
