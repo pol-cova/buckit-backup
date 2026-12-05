@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose a Drive folder · Buckit</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 38rem; margin: 3rem auto; padding: 0 1rem; }
+  button, input { font: inherit; padding: .55rem .75rem; }
+  input { max-width: 100%; }
+  label { display: block; margin-top: 1rem; }
+</style>
+<main>
+  <h1>Choose a Google Drive folder</h1>
+  <p>Sign in with the same Google account you use with <code>buckit init</code>. Choose a folder you can write to, then paste its folder ID into the terminal. You do not need to share the folder publicly.</p>
+  <button id="choose" type="button" disabled>Sign in and choose a folder</button>
+  <p id="status" role="status">Loading Google Picker…</p>
+  <div id="result" hidden>
+    <label for="folder">Folder ID for <code>buckit init</code></label>
+    <input id="folder" type="text" readonly size="36" spellcheck="false">
+    <button id="copy" type="button">Copy folder ID</button>
+  </div>
+  <p><a href="../privacy/">Buckit privacy policy</a></p>
+</main>
+<script src="config.js" defer></script>
+<script src="https://accounts.google.com/gsi/client" defer></script>
+<script src="https://apis.google.com/js/api.js" defer></script>
+<script src="picker.js" defer></script>
+</html>

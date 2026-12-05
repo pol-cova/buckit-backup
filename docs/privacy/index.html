@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Buckit</title>
+<h1>Buckit privacy policy</h1>
+<p>Buckit runs on your server and sends backups to the storage destination you configure. The Buckit project does not receive your database backups, database credentials, or Google Drive tokens.</p>
+<h2>Google Drive</h2>
+<p>Buckit requests Google's per-file access scope (<code>drive.file</code>). It uses it to access backups and folders it creates or that you explicitly select. Uploading into an existing folder requires permission to add files. Buckit does not request full access to your Drive.</p>
+<p>The Google Drive picker uses a short-lived access token in your browser to open Google's interface. The page does not save the token or send it to your server; you copy only a folder ID. The command-line sign-in saves its refresh token in your Buckit secrets file on your server. If you deploy a Buckit agent, the token is copied to that agent's private secrets file.</p>
+<p>You can revoke Buckit's access in your <a href="https://myaccount.google.com/connections">Google Account connections</a>. This does not delete backups already stored in Drive.</p>
+<p><a href="../">Back to Buckit</a></p>
+</html>
